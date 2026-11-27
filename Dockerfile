@@ -93,3 +93,5 @@ CMD ["-f", "-L", "/dev/stderr", "-c", "/etc/crontabs"]
 # SHELL=/usr/bin/sh
 # MAILTO=
 # 5 0 * * * cd /app && exec /usr/local/bin/codex exec --ephemeral --skip-git-repo-check - < /etc/codex/prompt.txt
+
+# --cap-add=SETUID --cap-add=SETGID is required
