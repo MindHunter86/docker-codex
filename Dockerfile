@@ -19,6 +19,7 @@ LABEL maintainer="mindhunter86 <mindhunter86@vkom.cc>"
 ARG TARGETARCH
 ARG CODEX_VERSION=0.172.0
 ARG CODEX_SHA256=a2342a8f7f68f088be30620ccfe9cb84162c93a6b56177855961cda3ed6be392
+ARG CODEX_CODE_MODE_HOST_SHA256=20b0a4bcf332415a5997914c943d04af6c3627af0c379fdbf65400550e352bb4
 ARG UPX_VERSION=5.3.1
 ARG UPX_SHA256=a559745c9de96101f77cab4a71c396556181b748fcade73e51cc5a6268dcecad
 ARG JQ_VERSION=1.8.2
@@ -48,6 +49,17 @@ RUN asset=codex-x86_64-unknown-linux-musl \
     && install -d -m 0750 -o 0 -g 65532 /out/etc_codex \
     && install -d -m 0755 /out/etc_crontabs \
     && install -d -m 0750 -o 65532 -g 65532 /out/app
+
+RUN asset=codex-code-mode-host-x86_64-unknown-linux-musl \
+    && curl -q -f -SsL --proto '=https' --retry 3 \
+        --output "/tmp/$asset.tar.gz" \
+        "https://github.com/openai/codex/releases/download/rust-v${CODEX_VERSION}/$asset.tar.gz" \
+    && printf '%s  %s\n' "$CODEX_CODE_MODE_HOST_SHA256" "/tmp/$asset.tar.gz" \
+        | sha256sum --check --strict \
+    && tar -xzf "/tmp/$asset.tar.gz" -C /tmp "$asset" \
+    && install -m 0755 "/tmp/$asset" /out/codex-code-mode-host \
+    && /out/codex-code-mode-host --help >/dev/null \
+    && rm -f "/tmp/$asset.tar.gz" "/tmp/$asset"
 
 RUN asset="upx-${UPX_VERSION}-amd64_linux" \
     && curl -q -f -SsL --proto '=https' --retry 3 --output /tmp/upx.tar.xz \
@@ -88,6 +100,7 @@ COPY --from=build /out/jq /bin/jq
 
 # codex bins and wddirs
 COPY --from=build /out/codex /usr/local/bin/codex
+COPY --from=build /out/codex-code-mode-host /usr/local/bin/codex-code-mode-host
 COPY --from=build --chmod=0750 --chown=0:65532 /out/etc_codex /etc/codex
 COPY --from=build --chmod=0755 --chown=0:0 /out/etc_crontabs /etc/crontabs
 COPY --from=build --chmod=0750 --chown=65532:65532 /out/app /app
