@@ -21,6 +21,8 @@ ARG CODEX_VERSION=0.172.0
 ARG CODEX_SHA256=a2342a8f7f68f088be30620ccfe9cb84162c93a6b56177855961cda3ed6be392
 ARG UPX_VERSION=5.3.1
 ARG UPX_SHA256=a559745c9de96101f77cab4a71c396556181b748fcade73e51cc5a6268dcecad
+ARG JQ_VERSION=1.8.2
+ARG JQ_SHA256=b1c22172dd303f3be49e935aa56aa48a8b7a46e0bc838b4997d3bb451495870f
 
 USER 0:0
 WORKDIR /usr/src
@@ -57,6 +59,12 @@ RUN asset="upx-${UPX_VERSION}-amd64_linux" \
     && /out/codex --version \
     && rm -rf /tmp/upx.tar.xz "/tmp/$asset"
 
+RUN curl -q -f -SsL --proto '=https' --retry 3 --output /out/jq \
+        "https://github.com/jqlang/jq/releases/download/jq-${JQ_VERSION}/jq-linux-amd64" \
+    && printf '%s  %s\n' "$JQ_SHA256" /out/jq | sha256sum --check --strict \
+    && chmod 0755 /out/jq \
+    && /out/jq --version
+
 
 ### distroless
 FROM ${RUNTIME_IMAGE} AS application
@@ -76,6 +84,7 @@ COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certifica
 # sh is a requirement for custom sh scripts like CPU pinning utilities
 # also we need crond, so busybox looks very good here
 COPY --from=busybox /bb/bin/ /bin/
+COPY --from=build /out/jq /bin/jq
 
 # codex bins and wddirs
 COPY --from=build /out/codex /usr/local/bin/codex
