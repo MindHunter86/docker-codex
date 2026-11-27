@@ -58,7 +58,6 @@ RUN asset=codex-code-mode-host-x86_64-unknown-linux-musl \
         | sha256sum --check --strict \
     && tar -xzf "/tmp/$asset.tar.gz" -C /tmp "$asset" \
     && install -m 0755 "/tmp/$asset" /out/codex-code-mode-host \
-    && /out/codex-code-mode-host --help >/dev/null \
     && rm -f "/tmp/$asset.tar.gz" "/tmp/$asset"
 
 RUN asset="upx-${UPX_VERSION}-amd64_linux" \
@@ -66,9 +65,10 @@ RUN asset="upx-${UPX_VERSION}-amd64_linux" \
         "https://github.com/upx/upx/releases/download/v${UPX_VERSION}/$asset.tar.xz" \
     && printf '%s  %s\n' "$UPX_SHA256" /tmp/upx.tar.xz | sha256sum --check --strict \
     && tar -xJf /tmp/upx.tar.xz -C /tmp "$asset/upx" \
-    && "/tmp/$asset/upx" --best --lzma /out/codex \
-    && "/tmp/$asset/upx" -t /out/codex \
+    && "/tmp/$asset/upx" --best --lzma /out/codex /out/codex-code-mode-host \
+    && "/tmp/$asset/upx" -t /out/codex /out/codex-code-mode-host \
     && /out/codex --version \
+    && /out/codex-code-mode-host --help >/dev/null \
     && rm -rf /tmp/upx.tar.xz "/tmp/$asset"
 
 RUN curl -q -f -SsL --proto '=https' --retry 3 --output /out/jq \
