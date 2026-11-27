@@ -1,6 +1,16 @@
 # syntax=docker/dockerfile:1
+
 ARG BUILDER_IMAGE=debian:13-slim
 ARG RUNTIME_IMAGE=gcr.io/distroless/static-debian13:nonroot
+ARG BUSYBOX_IMAGE=busybox:1.37.0-uclibc
+
+### busybox for cron
+FROM ${BUSYBOX_IMAGE} AS busybox
+LABEL maintainer="mindhunter86 <mindhunter86@vkom.cc>"
+RUN mkdir -p /bb/bin \
+  && cp /bin/busybox /bb/bin/busybox \
+  && ln -s /bin/busybox /bb/bin/sh
+
 
 ### codex download
 FROM --platform=$BUILDPLATFORM ${BUILDER_IMAGE} AS build
@@ -9,6 +19,8 @@ LABEL maintainer="mindhunter86 <mindhunter86@vkom.cc>"
 ARG TARGETARCH
 ARG CODEX_VERSION=0.172.0
 ARG CODEX_SHA256=a2342a8f7f68f088be30620ccfe9cb84162c93a6b56177855961cda3ed6be392
+ARG UPX_VERSION=5.3.1
+ARG UPX_SHA256=a559745c9de96101f77cab4a71c396556181b748fcade73e51cc5a6268dcecad
 
 USER 0:0
 WORKDIR /usr/src
@@ -21,6 +33,7 @@ RUN test "$TARGETARCH" = amd64 \
     && apt-get install -y --no-install-recommends \
         ca-certificates \
         curl \
+        xz-utils \
     && rm -rf /var/lib/apt/lists/*
 
 RUN asset=codex-x86_64-unknown-linux-musl \
@@ -31,7 +44,18 @@ RUN asset=codex-x86_64-unknown-linux-musl \
     && tar -xzf /tmp/codex.tar.gz -C /tmp/codex-release "$asset" \
     && install -m 0755 "/tmp/codex-release/$asset" /out/codex \
     && install -d -m 0750 -o 0 -g 65532 /out/etc_codex \
+    && install -d -m 0755 /out/etc_crontabs \
     && install -d -m 0750 -o 65532 -g 65532 /out/app
+
+RUN asset="upx-${UPX_VERSION}-amd64_linux" \
+    && curl -q -f -SsL --proto '=https' --retry 3 --output /tmp/upx.tar.xz \
+        "https://github.com/upx/upx/releases/download/v${UPX_VERSION}/$asset.tar.xz" \
+    && printf '%s  %s\n' "$UPX_SHA256" /tmp/upx.tar.xz | sha256sum --check --strict \
+    && tar -xJf /tmp/upx.tar.xz -C /tmp "$asset/upx" \
+    && "/tmp/$asset/upx" --best --lzma /out/codex \
+    && "/tmp/$asset/upx" -t /out/codex \
+    && /out/codex --version \
+    && rm -rf /tmp/upx.tar.xz "/tmp/$asset"
 
 
 ### distroless
@@ -46,13 +70,26 @@ ENV TZ=Etc/UTC \
   CODEX_HOME=/app \
   SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
 
+# CA file
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+
+# sh is a requirement for custom sh scripts like CPU pinning utilities
+# also we need crond, so busybox looks very good here
+COPY --from=busybox /bb/bin/ /bin/
+
+# codex bins and wddirs
 COPY --from=build /out/codex /usr/local/bin/codex
 COPY --from=build --chmod=0750 --chown=0:65532 /out/etc_codex /etc/codex
+COPY --from=build --chmod=0755 --chown=0:0 /out/etc_crontabs /etc/crontabs
 COPY --from=build --chmod=0750 --chown=65532:65532 /out/app /app
-COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 # COPY --chmod=0644 skills/openobserve-oss/SKILL.md /etc/codex/skills/openobserve-oss/SKILL.md
+# COPY --chown=0:0 --chmod=0644 crontab /etc/crontabs/nonroot
 
-USER 65532
 WORKDIR /app
-ENTRYPOINT ["/usr/local/bin/codex"]
-CMD ["--help"]
+ENTRYPOINT ["/usr/bin/busybox", "crond"]
+CMD ["-f", "-L", "/dev/stderr", "-c", "/etc/crontabs"]
+
+# crontab example
+# SHELL=/usr/bin/sh
+# MAILTO=
+# 5 0 * * * cd /app && exec /usr/local/bin/codex exec --ephemeral --skip-git-repo-check - < /etc/codex/prompt.txt
