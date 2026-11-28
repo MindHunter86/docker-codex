@@ -24,6 +24,8 @@ ARG UPX_VERSION=5.3.1
 ARG UPX_SHA256=a559745c9de96101f77cab4a71c396556181b748fcade73e51cc5a6268dcecad
 ARG JQ_VERSION=1.8.2
 ARG JQ_SHA256=b1c22172dd303f3be49e935aa56aa48a8b7a46e0bc838b4997d3bb451495870f
+ARG CURL_VERSION=8.23.0-1
+ARG CURL_SHA256=2e0c54ba696afd0df1e899e4344fa63d53d73107f9ac08173314d9be85bc76fd
 
 USER 0:0
 WORKDIR /usr/src
@@ -77,6 +79,14 @@ RUN curl -q -f -SsL --proto '=https' --retry 3 --output /out/jq \
     && chmod 0755 /out/jq \
     && /out/jq --version
 
+RUN curl -q -f -SsL --proto '=https' --retry 3 --output /tmp/static-curl.tar.xz \
+        "https://github.com/stunnel/static-curl/releases/download/${CURL_VERSION}/curl-linux-x86_64-musl-${CURL_VERSION}.tar.xz" \
+    && printf '%s  %s\n' "$CURL_SHA256" /tmp/static-curl.tar.xz | sha256sum --check --strict \
+    && tar -xJOf /tmp/static-curl.tar.xz curl > /out/curl \
+    && chmod 0755 /out/curl \
+    && /out/curl --version \
+    && rm -f /tmp/static-curl.tar.xz
+
 
 ### distroless
 FROM ${RUNTIME_IMAGE} AS application
@@ -97,6 +107,7 @@ COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certifica
 # also we need crond, so busybox looks very good here
 COPY --from=busybox /bb/bin/ /bin/
 COPY --from=build /out/jq /bin/jq
+COPY --from=build /out/curl /bin/curl
 
 # codex bins and wddirs
 COPY --from=build /out/codex /usr/local/bin/codex
